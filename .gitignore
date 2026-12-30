@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.streamlit/secrets.toml
+data/*.csv
+data/
+!data/database.py
+student_performance_report.xlsx
+generate_hashes.py
+setup_users.py
+main_backup.py
+.streamlit/secrets.toml

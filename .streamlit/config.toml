@@ -1,0 +1,9 @@
+
+[theme]
+base = "dark"
+primaryColor = "#6366F1"
+backgroundColor = "#071642"
+secondaryBackgroundColor = "#102D68"
+textColor = "#FFFFFF"
+font = "sans serif"
+chartCategoricalColors = ["#38BDF8", "#818CF8", "#A78BFA", "#34D399", "#FBBF24", "#F472B6"]
