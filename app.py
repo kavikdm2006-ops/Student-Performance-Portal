@@ -6,6 +6,8 @@ import time
 import base64
 import smtplib
 import altair as alt
+import gspread
+
 
 from email.message import EmailMessage
 from pathlib import Path
@@ -19,6 +21,25 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Border, Side, Alignment
 from sklearn.linear_model import LinearRegression
 from difflib import SequenceMatcher
+from google.oauth2.service_account import Credentials
+
+@st.cache_resource
+def connect_google_sheet():
+    credentials = Credentials.from_service_account_info(
+        st.secrets["gcp_service_account"],
+        scopes=[
+            "https://www.googleapis.com/auth/spreadsheets",
+            "https://www.googleapis.com/auth/drive"
+        ]
+    )
+
+    client = gspread.authorize(credentials)
+
+    spreadsheet = client.open_by_key(
+        st.secrets["spreadsheet_id"]
+    )
+
+    return spreadsheet
 
 def generate_performance_pdf(report):
     buffer = BytesIO()
@@ -185,13 +206,13 @@ def verify_password(password, stored_hash):
 
 def update_password(user_id, new_password):
 
-    if not USERS_FILE.exists():
-        return False
+    spreadsheet = connect_google_sheet()
 
-    users = pd.read_csv(
-        USERS_FILE,
-        dtype=str
-    ).fillna("")
+    users_sheet = spreadsheet.worksheet("users")
+
+    users = pd.DataFrame(
+        users_sheet.get_all_records()
+    ).fillna("").astype(str)
 
     users["user_id"] = (
         users["user_id"].str.strip().str.upper()
@@ -1009,22 +1030,22 @@ def render_admin_floating_chatbot():
 
         st.markdown("### 💬 Admin Academic Assistant")
 
-        admin_users = pd.read_csv(
-            USERS_FILE, dtype=str
-        ).fillna("")
+        spreadsheet = connect_google_sheet()
 
+        admin_users = pd.DataFrame(
+            spreadsheet.worksheet("users").get_all_records()
+        ).fillna("").astype(str)
         admin_student_users = admin_users[
             admin_users["role"].str.lower() == "student"
         ].copy()
 
         admin_marks_file = DATA_DIR / "marks.csv"
 
-        if admin_marks_file.exists():
-            admin_chat_marks = pd.read_csv(
-                admin_marks_file, dtype=str
-            ).fillna("")
-        else:
-            admin_chat_marks = pd.DataFrame()
+        spreadsheet = connect_google_sheet()
+
+        admin_chat_marks = pd.DataFrame(
+            spreadsheet.worksheet("marks").get_all_records()
+        ).fillna("").astype(str)
 
         for chat in st.session_state["admin_chat_history"]:
             with st.chat_message(chat["role"]):
@@ -1071,19 +1092,17 @@ def render_admin_floating_chatbot():
             admin_mock_results_file = DATA_DIR / "mock_results.csv"
             admin_mock_tests_file = DATA_DIR / "mock_tests.csv"
 
-            if admin_mock_results_file.exists():
-                admin_chat_mock_results = pd.read_csv(
-                    admin_mock_results_file, dtype=str
-                ).fillna("")
-            else:
-                admin_chat_mock_results = pd.DataFrame()
+            spreadsheet = connect_google_sheet()
 
-            if admin_mock_tests_file.exists():
-                admin_chat_mock_tests = pd.read_csv(
-                    admin_mock_tests_file, dtype=str
-                ).fillna("")
-            else:
-                admin_chat_mock_tests = pd.DataFrame()
+            admin_chat_mock_results = pd.DataFrame(
+                spreadsheet.worksheet("mock_results").get_all_records()
+            ).fillna("").astype(str)
+
+            spreadsheet = connect_google_sheet()
+
+            admin_chat_mock_tests = pd.DataFrame(
+                spreadsheet.worksheet("mock_tests").get_all_records()
+            ).fillna("").astype(str)
 
             answer = get_admin_chatbot_response(
                 question,
@@ -1172,9 +1191,11 @@ def render_staff_floating_chatbot():
 
         st.markdown("### 💬 Staff Academic Assistant")
 
-        staff_users = pd.read_csv(
-            USERS_FILE, dtype=str
-        ).fillna("")
+        spreadsheet = connect_google_sheet()
+
+        staff_users = pd.DataFrame(
+            spreadsheet.worksheet("users").get_all_records()
+        ).fillna("").astype(str)
 
         staff_student_users = staff_users[
             staff_users["role"].str.lower() == "student"
@@ -1182,12 +1203,11 @@ def render_staff_floating_chatbot():
 
         staff_marks_file = DATA_DIR / "marks.csv"
 
-        if staff_marks_file.exists():
-            staff_chat_marks = pd.read_csv(
-                staff_marks_file, dtype=str
-            ).fillna("")
-        else:
-            staff_chat_marks = pd.DataFrame()
+        spreadsheet = connect_google_sheet()
+
+        staff_chat_marks = pd.DataFrame(
+            spreadsheet.worksheet("marks").get_all_records()
+        ).fillna("").astype(str)
 
         for chat in st.session_state["staff_chat_history"]:
             with st.chat_message(chat["role"]):
@@ -1234,19 +1254,17 @@ def render_staff_floating_chatbot():
             staff_mock_results_file = DATA_DIR / "mock_results.csv"
             staff_mock_tests_file = DATA_DIR / "mock_tests.csv"
 
-            if staff_mock_results_file.exists():
-                staff_chat_mock_results = pd.read_csv(
-                    staff_mock_results_file, dtype=str
-                ).fillna("")
-            else:
-                staff_chat_mock_results = pd.DataFrame()
+            spreadsheet = connect_google_sheet()
 
-            if staff_mock_tests_file.exists():
-                staff_chat_mock_tests = pd.read_csv(
-                    staff_mock_tests_file, dtype=str
-                ).fillna("")
-            else:
-                staff_chat_mock_tests = pd.DataFrame()
+            staff_chat_mock_results = pd.DataFrame(
+                spreadsheet.worksheet("mock_results").get_all_records()
+            ).fillna("").astype(str)
+
+            spreadsheet = connect_google_sheet()
+
+            staff_chat_mock_tests = pd.DataFrame(
+                spreadsheet.worksheet("mock_tests").get_all_records()
+            ).fillna("").astype(str)
 
             answer = get_admin_chatbot_response(
                 question,
@@ -1337,13 +1355,11 @@ def render_student_floating_chatbot():
 
         student_marks_file = DATA_DIR / "marks.csv"
 
-        if student_marks_file.exists():
-            student_chat_marks = pd.read_csv(
-                student_marks_file, dtype=str
-            ).fillna("")
-        else:
-            student_chat_marks = pd.DataFrame()
+        spreadsheet = connect_google_sheet()
 
+        student_chat_marks = pd.DataFrame(
+            spreadsheet.worksheet("marks").get_all_records()
+        ).fillna("").astype(str)
         for chat in st.session_state["student_chat_history"]:
             with st.chat_message(chat["role"]):
                 st.markdown(chat["content"])
@@ -1766,9 +1782,11 @@ if st.session_state.get("logged_in", False):
 
             # LOAD STUDENT DATA
 
-            prediction_users = pd.read_csv(
-                USERS_FILE, dtype=str
-            ).fillna("")
+            spreadsheet = connect_google_sheet()
+
+            prediction_users = pd.DataFrame(
+                spreadsheet.worksheet("users").get_all_records()
+            ).fillna("").astype(str)
 
             prediction_students = prediction_users[
                 prediction_users["role"].str.lower() == "student"
@@ -1776,12 +1794,11 @@ if st.session_state.get("logged_in", False):
 
             prediction_marks_file = DATA_DIR / "marks.csv"
 
-            if prediction_marks_file.exists():
-                prediction_marks = pd.read_csv(
-                    prediction_marks_file
-                ).fillna("")
-            else:
-                prediction_marks = pd.DataFrame()
+            spreadsheet = connect_google_sheet()
+
+            prediction_marks = pd.DataFrame(
+                spreadsheet.worksheet("marks").get_all_records()
+            ).fillna("")
 
             st.subheader("🎓 Select Student")
 
@@ -1996,7 +2013,11 @@ if st.session_state.get("logged_in", False):
         st.divider()
         st.subheader("📊 Admin Overview")
 
-        users = pd.read_csv(USERS_FILE, dtype=str).fillna("")
+        spreadsheet = connect_google_sheet()
+
+        users = pd.DataFrame(
+            spreadsheet.worksheet("users").get_all_records()
+        ).fillna("").astype(str)
 
         total_students = (users["role"].str.lower() == "student").sum()
         total_staff = (users["role"].str.lower() == "staff").sum()
@@ -2027,10 +2048,11 @@ if st.session_state.get("logged_in", False):
 
         admin_marks_file = DATA_DIR / "marks.csv"
 
-        if admin_marks_file.exists():
-            marks_df = pd.read_csv(
-                admin_marks_file,
-                dtype=str
+        if True:
+            spreadsheet = connect_google_sheet()
+
+            marks_df = pd.DataFrame(
+                spreadsheet.worksheet("marks").get_all_records()
             ).fillna("")
 
             if not marks_df.empty:
@@ -2357,152 +2379,132 @@ if st.session_state.get("logged_in", False):
             else:
                 st.info("No student marks available.")
 
-        else:
-            st.info("Marks file not found.")
         st.divider()
 
         st.markdown("### 📝 Mock Test Approval")
 
-        mock_tests_file = DATA_DIR / "mock_tests.csv"
+        spreadsheet = connect_google_sheet()
+        mock_tests_ws = spreadsheet.worksheet("mock_tests")
 
-        if mock_tests_file.exists():
+        admin_tests = pd.DataFrame(
+            mock_tests_ws.get_all_records()
+        ).fillna("").astype(str)
 
-            admin_tests = pd.read_csv(
-                mock_tests_file,
-                dtype=str
-            ).fillna("")
+        if not admin_tests.empty:
 
-            if not admin_tests.empty:
+            pending_tests = admin_tests[
+                admin_tests["status"].str.lower() == "pending"
+            ]
 
-                pending_tests = admin_tests[
-                    admin_tests["status"].str.lower() == "pending"
-                ]
+            st.metric("Pending Mock Tests", len(pending_tests))
 
-                st.metric(
-                    "Pending Mock Tests",
-                    len(pending_tests)
+            if not pending_tests.empty:
+
+                st.markdown("#### ⏳ Tests Waiting for Approval")
+
+                st.dataframe(
+                    pending_tests[
+                        ["test_id", "test_title", "subject",
+                         "semester", "staff_id", "status"]
+                    ],
+                    use_container_width=True,
+                    hide_index=True
                 )
 
-                if not pending_tests.empty:
+                st.markdown("#### ✅ Review Mock Tests")
 
-                    st.markdown("#### ⏳ Tests Waiting for Approval")
+                for index, test in pending_tests.iterrows():
 
-                    st.dataframe(
-                        pending_tests[
-                            [
-                                "test_id",
-                                "test_title",
-                                "subject",
-                                "semester",
-                                "staff_id",
+                    st.markdown(f"**{test['test_title']}**")
+
+                    with st.expander("📖 View Questions & Answers"):
+
+                        questions_df = pd.DataFrame(
+                            spreadsheet.worksheet(
+                                "mock_questions"
+                            ).get_all_records()
+                        ).fillna("").astype(str)
+
+                        test_questions = questions_df[
+                            questions_df["test_id"] == test["test_id"]
+                        ]
+
+                        if not test_questions.empty:
+
+                            for q_index, question in test_questions.iterrows():
+
+                                st.markdown(
+                                    f"**Question {q_index + 1}:** "
+                                    f"{question['question_text']}"
+                                )
+
+                                st.write(f"Maximum Marks: {question['marks']}")
+                                st.write(f"Model Answer: {question['model_answer']}")
+                                st.write(f"Important Keywords: {question['keywords']}")
+
+                                st.divider()
+
+                        else:
+                            st.info("No questions added to this test.")
+
+                    col1, col2 = st.columns(2)
+
+                    with col1:
+                        if st.button(
+                            "✅ Approve",
+                            key=f"approve_{test['test_id']}",
+                            use_container_width=True
+                        ):
+
+                            admin_tests.loc[
+                                admin_tests["test_id"] == test["test_id"],
                                 "status"
-                            ]
-                        ],
-                        use_container_width=True,
-                        hide_index=True
-                    )
+                            ] = "Approved"
 
-                    st.markdown("#### ✅ Review Mock Tests")
+                            mock_tests_ws.clear()
 
-                    for index, test in pending_tests.iterrows():
+                            mock_tests_ws.update(
+                                values=[
+                                    admin_tests.columns.tolist()
+                                ] + admin_tests.values.tolist(),
+                                range_name="A1"
+                            )
 
-                        st.markdown(f"**{test['test_title']}**")
-                        with st.expander("📖 View Questions & Answers"):
+                            st.success("Mock Test Approved!")
+                            st.rerun()
 
-                            mock_questions_file = DATA_DIR / "mock_questions.csv"
+                    with col2:
+                        if st.button(
+                            "❌ Reject",
+                            key=f"reject_{test['test_id']}",
+                            use_container_width=True
+                        ):
 
-                            if mock_questions_file.exists():
+                            admin_tests.loc[
+                                admin_tests["test_id"] == test["test_id"],
+                                "status"
+                            ] = "Rejected"
 
-                                questions_df = pd.read_csv(
-                                    mock_questions_file,
-                                    dtype=str
-                                ).fillna("")
+                            mock_tests_ws.clear()
 
-                                test_questions = questions_df[
-                                    questions_df["test_id"] == test["test_id"]
-                                ]
+                            mock_tests_ws.update(
+                                values=[
+                                    admin_tests.columns.tolist()
+                                ] + admin_tests.values.tolist(),
+                                range_name="A1"
+                            )
 
-                                if not test_questions.empty:
+                            st.warning("Mock Test Rejected!")
+                            st.rerun()
 
-                                    for q_index, question in test_questions.iterrows():
-
-                                        st.markdown(
-                                            f"**Question {q_index + 1}:** "
-                                            f"{question['question_text']}"
-                                        )
-
-                                        st.write(
-                                            f"Maximum Marks: {question['marks']}"
-                                        )
-
-                                        st.write(
-                                            f"Model Answer: {question['model_answer']}"
-                                        )
-
-                                        st.write(
-                                            f"Important Keywords: {question['keywords']}"
-                                        )
-
-                                        st.divider()
-
-                                else:
-                                    st.info("No questions added to this test.")
-
-                            else:
-                                st.info("Questions file not found.")
-
-                        col1, col2 = st.columns(2)
-
-                        with col1:
-                            if st.button(
-                                "✅ Approve",
-                                key=f"approve_{test['test_id']}",
-                                use_container_width=True
-                            ):
-
-                                admin_tests.loc[
-                                    admin_tests["test_id"] == test["test_id"],
-                                    "status"
-                                ] = "Approved"
-
-                                admin_tests.to_csv(
-                                    mock_tests_file,
-                                    index=False
-                                )
-
-                                st.success("Mock Test Approved!")
-                                st.rerun()
-
-                        with col2:
-                            if st.button(
-                                "❌ Reject",
-                                key=f"reject_{test['test_id']}",
-                                use_container_width=True
-                            ):
-
-                                admin_tests.loc[
-                                    admin_tests["test_id"] == test["test_id"],
-                                    "status"
-                                ] = "Rejected"
-
-                                admin_tests.to_csv(
-                                    mock_tests_file,
-                                    index=False
-                                )
-
-                                st.warning("Mock Test Rejected!")
-                                st.rerun()
-
-                        st.divider()
-
-                else:
-                    st.success("No Pending Mock Tests.")
+                    st.divider()
 
             else:
-                st.info("No Mock Tests created yet.")
+                st.success("No Pending Mock Tests.")
 
         else:
             st.info("No Mock Tests created yet.")
+
         render_admin_floating_chatbot()
 
     elif st.session_state["logged_role"].lower() == "staff":
@@ -2529,7 +2531,7 @@ if st.session_state.get("logged_in", False):
             padding: 25px 18px;
         }
 
-        /* LOGO */
+        /* LOGO */        
         .sidebar-logo {
             width: 65px;
             height: 65px;
@@ -2781,9 +2783,11 @@ if st.session_state.get("logged_in", False):
 
                         # LOAD STUDENT DATA
 
-            prediction_users = pd.read_csv(
-                USERS_FILE, dtype=str
-            ).fillna("")
+            spreadsheet = connect_google_sheet()
+
+            prediction_users = pd.DataFrame(
+                spreadsheet.worksheet("users").get_all_records()
+            ).fillna("").astype(str)
 
             prediction_students = prediction_users[
                 prediction_users["role"].str.lower() == "student"
@@ -2791,30 +2795,25 @@ if st.session_state.get("logged_in", False):
 
             prediction_marks_file = DATA_DIR / "marks.csv"
 
-            if prediction_marks_file.exists():
-                prediction_marks = pd.read_csv(
-                    prediction_marks_file
-                ).fillna("")
-            else:
-                prediction_marks = pd.DataFrame()
+            spreadsheet = connect_google_sheet()
+
+            prediction_marks = pd.DataFrame(
+                spreadsheet.worksheet("marks").get_all_records()
+            ).fillna("")
             # LOAD MOCK TEST RESULTS
 
             mock_results_file = DATA_DIR / "mock_results.csv"
             mock_tests_file = DATA_DIR / "mock_tests.csv"
 
-            if mock_results_file.exists() and mock_tests_file.exists():
+            spreadsheet = connect_google_sheet()
 
-                prediction_mock_results = pd.read_csv(
-                    mock_results_file, dtype=str
-                ).fillna("")
+            prediction_mock_results = pd.DataFrame(
+                spreadsheet.worksheet("mock_results").get_all_records()
+            ).fillna("").astype(str)
 
-                prediction_mock_tests = pd.read_csv(
-                    mock_tests_file, dtype=str
-                ).fillna("")
-
-            else:
-                prediction_mock_results = pd.DataFrame()
-                prediction_mock_tests = pd.DataFrame()
+            prediction_mock_tests = pd.DataFrame(
+                spreadsheet.worksheet("mock_tests").get_all_records()
+            ).fillna("").astype(str)
 
             st.markdown("""
                 <div style="
@@ -3474,19 +3473,25 @@ This prediction uses Linear Regression based on previous semester averages. It i
                             "status": "Pending"
                         }])
 
-                        if mock_tests_file.exists():
-                            old_tests = pd.read_csv(
-                                mock_tests_file
-                            )
+                        spreadsheet = connect_google_sheet()
+                        mock_tests_ws = spreadsheet.worksheet("mock_tests")
 
-                            new_test = pd.concat(
-                                [old_tests, new_test],
-                                ignore_index=True
-                            )
+                        old_tests = pd.DataFrame(
+                            mock_tests_ws.get_all_records()
+                        )
 
-                        new_test.to_csv(
-                            mock_tests_file,
-                            index=False
+                        new_test = pd.concat(
+                            [old_tests, new_test],
+                            ignore_index=True
+                        )
+
+                        mock_tests_ws.clear()
+
+                        mock_tests_ws.update(
+                            values=[
+                                new_test.columns.tolist()
+                            ] + new_test.fillna("").astype(str).values.tolist(),
+                            range_name="A1"
                         )
 
                         st.success("Mock Test created successfully!")
@@ -3497,141 +3502,144 @@ This prediction uses Linear Regression based on previous semester averages. It i
 
             st.markdown("### 📚 Add Descriptive Questions")
             mock_tests_file = DATA_DIR / "mock_tests.csv"
-            if mock_tests_file.exists():
-                all_tests = pd.read_csv(
-                    mock_tests_file,
-                    dtype=str
-                ).fillna("")
-                staff_tests = all_tests[
-                    all_tests["staff_id"]
-                    == st.session_state["logged_user"]
-                ]
+            spreadsheet = connect_google_sheet()
 
-                if not staff_tests.empty:
-                    selected_test = st.selectbox(
-                        "Select Mock Test",
-                        staff_tests["test_title"].tolist(),
-                        key="select_mock_test"
+            all_tests = pd.DataFrame(
+                spreadsheet.worksheet("mock_tests").get_all_records()
+            ).fillna("").astype(str)
+
+            staff_tests = all_tests[
+                all_tests["staff_id"]
+                == st.session_state["logged_user"]
+            ]
+
+            if not staff_tests.empty:
+
+                selected_test = st.selectbox(
+                    "Select Mock Test",
+                    staff_tests["test_title"].tolist(),
+                    key="select_mock_test"
+                )
+
+                st.markdown("#### ✍️ Enter Question Details")
+
+                with st.form("add_question_form"):
+
+                    question_text = st.text_area(
+                        "Question",
+                        placeholder="Enter your descriptive question"
                     )
-                    st.markdown("#### ✍️ Enter Question Details")
 
-                    with st.form("add_question_form"):
-                        question_text = st.text_area(
-                            "Question",
-                            placeholder="Enter your descriptive question"
-                        )
-                        question_marks = st.number_input(
-                            "Maximum Marks",
-                            min_value=1,
-                            max_value=10,
-                            value=2
-                        )
+                    question_marks = st.number_input(
+                        "Maximum Marks",
+                        min_value=1,
+                        max_value=10,
+                        value=2
+                    )
 
-                        model_answer = st.text_area(
-                            "Model Answer",
-                            placeholder="Enter the correct model answer"
-                        )
+                    model_answer = st.text_area(
+                        "Model Answer",
+                        placeholder="Enter the correct model answer"
+                    )
 
-                        keywords = st.text_input(
-                            "Important Keywords",
-                            placeholder="Example: High-level, Easy to learn, OOP"
-                        )
+                    keywords = st.text_input(
+                        "Important Keywords",
+                        placeholder="Example: High-level, Easy to learn, OOP"
+                    )
 
-                        add_question = st.form_submit_button(
-                            "➕ Add Question",
-                            use_container_width=True
-                        )
-                        if add_question:
+                    add_question = st.form_submit_button(
+                        "➕ Add Question",
+                        use_container_width=True
+                    )
 
-                            if question_text.strip() and model_answer.strip():
+                    if add_question:
 
-                                mock_questions_file = DATA_DIR / "mock_questions.csv"
+                        if question_text.strip() and model_answer.strip():
 
-                                selected_test_id = staff_tests[
-                                    staff_tests["test_title"] == selected_test
-                                ]["test_id"].iloc[0]
+                            mock_questions_ws = spreadsheet.worksheet(
+                                "mock_questions"
+                            )
 
-                                new_question = pd.DataFrame([{
-                                    "question_id": f"Q{secrets.token_hex(4)}",
-                                    "test_id": selected_test_id,
-                                    "question_text": question_text.strip(),
-                                    "marks": question_marks,
-                                    "model_answer": model_answer.strip(),
-                                    "keywords": keywords.strip()
-                                }])
-
-                                if mock_questions_file.exists():
-
-                                    old_questions = pd.read_csv(
-                                        mock_questions_file,
-                                        dtype=str
-                                    ).fillna("")
-
-                                    new_question = pd.concat(
-                                        [old_questions, new_question],
-                                        ignore_index=True
-                                    )
-
-                                new_question.to_csv(
-                                    mock_questions_file,
-                                    index=False
-                                )
-
-                                st.success("Question added successfully!")
-
-                            else:
-                                st.warning(
-                                    "Please enter both Question and Model Answer."
-                                )
-                        st.divider()
-
-                        st.markdown("### 📋 Added Questions")
-
-                        mock_questions_file = DATA_DIR / "mock_questions.csv"
-
-                        if mock_questions_file.exists():
-
-                            questions_df = pd.read_csv(
-                                mock_questions_file,
-                                dtype=str
+                            old_questions = pd.DataFrame(
+                                mock_questions_ws.get_all_records()
                             ).fillna("")
 
                             selected_test_id = staff_tests[
                                 staff_tests["test_title"] == selected_test
                             ]["test_id"].iloc[0]
 
-                            test_questions = questions_df[
-                                questions_df["test_id"] == selected_test_id
-                            ]
+                            new_question = pd.DataFrame([{
+                                "question_id": f"Q{secrets.token_hex(4)}",
+                                "test_id": selected_test_id,
+                                "question_text": question_text.strip(),
+                                "marks": question_marks,
+                                "model_answer": model_answer.strip(),
+                                "keywords": keywords.strip()
+                            }])
 
-                            if not test_questions.empty:
+                            updated_questions = pd.concat(
+                                [old_questions, new_question],
+                                ignore_index=True
+                            )
 
-                                st.dataframe(
-                                    test_questions[
-                                        [
-                                            "question_id",
-                                            "question_text",
-                                            "marks",
-                                            "keywords"
-                                        ]
-                                    ],
-                                    use_container_width=True,
-                                    hide_index=True
-                                )
+                            mock_questions_ws.clear()
 
-                            else:
-                                st.info("No questions added to this test yet.")
+                            mock_questions_ws.update(
+                                values=[
+                                    updated_questions.columns.tolist()
+                                ] + updated_questions.fillna("").astype(str).values.tolist(),
+                                range_name="A1"
+                            )
+
+                            st.success("Question added successfully!")
+
+                            st.rerun()
 
                         else:
-                            st.info("No questions available yet.")
+                            st.warning(
+                                "Please enter both Question and Model Answer."
+                            )
+
+                st.divider()
+
+                st.markdown("### 📋 Added Questions")
+
+                questions_df = pd.DataFrame(
+                    spreadsheet.worksheet(
+                        "mock_questions"
+                    ).get_all_records()
+                ).fillna("").astype(str)
+
+                selected_test_id = staff_tests[
+                    staff_tests["test_title"] == selected_test
+                ]["test_id"].iloc[0]
+
+                test_questions = questions_df[
+                    questions_df["test_id"] == selected_test_id
+                ]
+
+                if not test_questions.empty:
+
+                    st.dataframe(
+                        test_questions[
+                            [
+                                "question_id",
+                                "question_text",
+                                "marks",
+                                "keywords"
+                            ]
+                        ],
+                        use_container_width=True,
+                        hide_index=True
+                    )
+
                 else:
-                    st.info("Create a Mock Test first.")
+                    st.info("No questions added to this test yet.")
 
             else:
-                st.info("No Mock Tests available yet.")
+                st.info("Create a Mock Test first.")
 
             st.stop()
-
         if st.session_state.get("staff_page", "dashboard") == "chatbot":
             st.markdown("""
             <style>
@@ -3722,10 +3730,11 @@ This prediction uses Linear Regression based on previous semester averages. It i
                 </div>
             """, unsafe_allow_html=True)
             # Load Student Details
-            chat_users = pd.read_csv(
-                USERS_FILE,
-                dtype=str
-            ).fillna("")
+            spreadsheet = connect_google_sheet()
+
+            chat_users = pd.DataFrame(
+                spreadsheet.worksheet("users").get_all_records()
+            ).fillna("").astype(str)
 
             chat_student_users = chat_users[
                 chat_users["role"].str.lower() == "student"
@@ -3734,13 +3743,11 @@ This prediction uses Linear Regression based on previous semester averages. It i
             # Load Student Marks
             chat_marks_file = DATA_DIR / "marks.csv"
 
-            if chat_marks_file.exists():
-                chat_marks_df = pd.read_csv(
-                    chat_marks_file,
-                    dtype=str
-                ).fillna("")
-            else:
-                chat_marks_df = pd.DataFrame()
+            spreadsheet = connect_google_sheet()
+
+            chat_marks_df = pd.DataFrame(
+                spreadsheet.worksheet("marks").get_all_records()
+            ).fillna("").astype(str)
 
             # Chat History
             if "staff_chat_history" not in st.session_state:
@@ -3851,8 +3858,11 @@ This prediction uses Linear Regression based on previous semester averages. It i
         st.divider()
         st.subheader("👨‍🎓 Student Details")
 
-        users = pd.read_csv(USERS_FILE, dtype=str).fillna("")
+        spreadsheet = connect_google_sheet()
 
+        users = pd.DataFrame(
+            spreadsheet.worksheet("users").get_all_records()
+        ).fillna("").astype(str)
         student_users = users[
             users["role"].str.lower() == "student"
         ]
@@ -3912,40 +3922,52 @@ This prediction uses Linear Regression based on previous semester averages. It i
                         "max_marks": 100
                     }])
 
-                    if marks_file.exists():
-                        existing_marks = pd.read_csv(marks_file)
-                        duplicate = existing_marks[
-                            (existing_marks["register_number"].str.strip().str.upper()
-                             == register_number.strip().upper())
-                             & (existing_marks["subject"].str.strip().str.lower()
-                                == subject.strip().lower())
-                                & (existing_marks["semester"].astype(str)
-                                   == str(semester))
-                        ]
-                        if not duplicate.empty:
-                            st.warning("Marks already exist for this subject and semester!")
-                            st.stop()
-                        updated_marks = pd.concat(
-                            [existing_marks, new_record],
-                            ignore_index=True
-                        )
-                    else:
-                        updated_marks = new_record
+                    spreadsheet = connect_google_sheet()
+                    marks_ws = spreadsheet.worksheet("marks")
 
-                    updated_marks.to_csv(marks_file, index=False)
+                    marks_columns = marks_ws.row_values(1)
+
+                    existing_marks = pd.DataFrame(
+                        marks_ws.get_all_records(),
+                        columns=marks_columns
+                    )
+
+                    duplicate = existing_marks[
+                        (existing_marks["register_number"].str.strip().str.upper()
+                         == register_number.strip().upper())
+                        & (existing_marks["subject"].str.strip().str.lower()
+                           == subject.strip().lower())
+                        & (existing_marks["semester"].astype(str)
+                           == str(semester))
+                    ]
+
+                    if not duplicate.empty:
+                        st.warning(
+                            "Marks already exist for this subject and semester!"
+                        )
+                        st.stop()
+
+                    new_record = new_record.reindex(columns=marks_columns)
+
+                    marks_ws.append_row(
+                        new_record.fillna("").astype(str).iloc[0].tolist()
+                    )
 
                     st.success("Student marks saved successfully!")
                     st.rerun()
-
                 else:
                     st.warning("Please enter Student Register Number.")
         st.divider()
         st.subheader("📚 All Student Marks")
 
-        MARKS_FILE = DATA_DIR / "marks.csv"
+        spreadsheet = connect_google_sheet()
+        marks_ws = spreadsheet.worksheet("marks")
 
-        if MARKS_FILE.exists():
-            marks_df = pd.read_csv(MARKS_FILE)
+        marks_df = pd.DataFrame(
+            marks_ws.get_all_records()
+        ).fillna("")
+
+        if not marks_df.empty:
 
             subject_list = sorted(
                 marks_df["subject"].dropna().unique()
@@ -4364,7 +4386,14 @@ This prediction uses Linear Regression based on previous semester averages. It i
 
                 if match.any():
                     marks_df.loc[match, "marks"] = new_marks
-                    marks_df.to_csv(MARKS_FILE, index=False)
+                    marks_ws.clear()
+
+                    marks_ws.update(
+                        values=[
+                            marks_df.columns.tolist()
+                        ] + marks_df.fillna("").astype(str).values.tolist(),
+                        range_name="A1"
+                    )
                     st.success("Student marks updated successfully!")
                     st.rerun()
                 else:
@@ -4403,7 +4432,14 @@ This prediction uses Linear Regression based on previous semester averages. It i
                 )
                 if match.any():
                     marks_df = marks_df[~match]
-                    marks_df.to_csv(MARKS_FILE, index=False)
+                    marks_ws.clear()
+
+                    marks_ws.update(
+                        values=[
+                            marks_df.columns.tolist()
+                        ] + marks_df.fillna("").astype(str).values.tolist(),
+                        range_name="A1"
+                    )
                     st.success("Student marks deleted successfully!")
                     st.rerun()
                 else:
@@ -4449,7 +4485,7 @@ This prediction uses Linear Regression based on previous semester averages. It i
                 else:
                     st.warning("Please enter a Student Register Number.")
         else:
-            st.info("Marks file not found.")
+            st.info("No student marks available.")
         render_staff_floating_chatbot()
         
 
@@ -4745,287 +4781,280 @@ This prediction uses Linear Regression based on previous semester averages. It i
             
             mock_tests_file = DATA_DIR / "mock_tests.csv"
 
-            if mock_tests_file.exists():
+            spreadsheet = connect_google_sheet()
 
-                all_tests = pd.read_csv(
-                    mock_tests_file,
-                    dtype=str
-                ).fillna("")
+            mock_tests_ws = spreadsheet.worksheet("mock_tests")
 
-                approved_tests = all_tests[
-                    all_tests["status"].str.lower() == "approved"
+            all_tests = pd.DataFrame(
+                mock_tests_ws.get_all_records()
+            ).fillna("").astype(str)
+
+            approved_tests = all_tests[
+                all_tests["status"].str.lower() == "approved"
+            ]
+
+            if not approved_tests.empty:
+
+                st.success("Approved Mock Tests Available!")
+
+                test_options = {}
+
+                for _, test in approved_tests.iterrows():
+
+                    label = (
+                        f"{test['test_title']} | "
+                        f"{test['subject']} | "
+                        f"Semester {test['semester']}"
+                    )
+
+                    test_options[label] = test["test_id"]
+
+                selected_test = st.selectbox(
+                    "Select Mock Test",
+                    list(test_options.keys()),
+                    key="student_approved_test"
+                )
+
+                selected_test_id = test_options[selected_test]
+
+                selected_test_data = approved_tests[
+                    approved_tests["test_id"] == selected_test_id
+                ].iloc[0]
+
+                st.divider()
+
+                st.markdown("### 📋 Test Details")
+
+                col1, col2, col3 = st.columns(3)
+
+                with col1:
+                    st.metric(
+                        "Subject",
+                        selected_test_data["subject"]
+                    )
+
+                with col2:
+                    st.metric(
+                        "Semester",
+                        selected_test_data["semester"]
+                    )
+
+                with col3:
+                    st.metric(
+                        "Duration",
+                        f"{selected_test_data['duration']} Min"
+                    )
+
+                st.divider()
+
+                st.markdown("### ✍️ Questions")
+
+                mock_questions_ws = spreadsheet.worksheet(
+                    "mock_questions"
+                )
+
+                questions_df = pd.DataFrame(
+                    mock_questions_ws.get_all_records()
+                ).fillna("").astype(str)
+
+                test_questions = questions_df[
+                    questions_df["test_id"] == selected_test_id
                 ]
 
-                if not approved_tests.empty:
+                if not test_questions.empty:
 
-                    st.success("Approved Mock Tests Available!")
+                    with st.form("student_mock_test_form"):
 
-                    test_options = {}
+                        student_answers = {}
 
-                    for _, test in approved_tests.iterrows():
+                        for q_index, question in test_questions.iterrows():
 
-                        label = (
-                            f"{test['test_title']} | "
-                            f"{test['subject']} | "
-                            f"Semester {test['semester']}"
+                            st.markdown(
+                                f"**Question {q_index + 1}:** "
+                                f"{question['question_text']}"
+                            )
+
+                            st.caption(
+                                f"Maximum Marks: {question['marks']}"
+                            )
+
+                            student_answers[question["question_id"]] = st.text_area(
+                                "Your Answer",
+                                key=f"student_answer_{question['question_id']}",
+                                placeholder="Type your answer here..."
+                            )
+
+                            st.divider()
+
+                        submit_test = st.form_submit_button(
+                            "🚀 Submit Mock Test",
+                            use_container_width=True
                         )
 
-                        test_options[label] = test["test_id"]
+                        if submit_test:
 
-                    selected_test = st.selectbox(
-                        "Select Mock Test",
-                        list(test_options.keys()),
-                        key="student_approved_test"
-                    )
+                            if all(
+                                answer.strip()
+                                for answer in student_answers.values()
+                            ):
 
-                    selected_test_id = test_options[selected_test]
+                                new_answers = []
+                                new_results = []
 
-                    selected_test_data = approved_tests[
-                        approved_tests["test_id"] == selected_test_id
-                    ].iloc[0]
+                                total_obtained = 0
+                                total_maximum = 0
 
-                    st.divider()
+                                for question_id, answer in student_answers.items():
 
-                    st.markdown("### 📋 Test Details")
+                                    new_answers.append({
+                                        "test_id": selected_test_id,
+                                        "question_id": question_id,
+                                        "student_id": st.session_state["logged_user"],
+                                        "student_answer": answer.strip(),
+                                        "submitted_at": time.strftime(
+                                            "%Y-%m-%d %H:%M:%S"
+                                        )
+                                    })
 
-                    col1, col2, col3 = st.columns(3)
+                                    question_data = test_questions[
+                                        test_questions["question_id"] == question_id
+                                    ]
 
-                    with col1:
-                        st.metric(
-                            "Subject",
-                            selected_test_data["subject"]
-                        )
+                                    if not question_data.empty:
 
-                    with col2:
-                        st.metric(
-                            "Semester",
-                            selected_test_data["semester"]
-                        )
+                                        question_data = question_data.iloc[0]
 
-                    with col3:
-                        st.metric(
-                            "Duration",
-                            f"{selected_test_data['duration']} Min"
-                        )
+                                        student_normalized = answer.lower().strip()
 
-                    st.divider()
+                                        model_normalized = question_data[
+                                            "model_answer"
+                                        ].lower().strip()
 
-                    st.markdown("### ✍️ Questions")
+                                        similarity_score = SequenceMatcher(
+                                            None,
+                                            student_normalized,
+                                            model_normalized
+                                        ).ratio()
 
-                    mock_questions_file = DATA_DIR / "mock_questions.csv"
-
-                    if mock_questions_file.exists():
-
-                        questions_df = pd.read_csv(
-                            mock_questions_file,
-                            dtype=str
-                        ).fillna("")
-
-                        test_questions = questions_df[
-                            questions_df["test_id"] == selected_test_id
-                        ]
-
-                        
-                        if not test_questions.empty:
-
-                            with st.form("student_mock_test_form"):
-
-                                student_answers = {}
-
-                                for q_index, question in test_questions.iterrows():
-
-                                    st.markdown(
-                                        f"**Question {q_index + 1}:** "
-                                        f"{question['question_text']}"
-                                    )
-
-                                    st.caption(
-                                        f"Maximum Marks: {question['marks']}"
-                                    )
-
-                                    student_answers[question["question_id"]] = st.text_area(
-                                        "Your Answer",
-                                        key=f"student_answer_{question['question_id']}",
-                                        placeholder="Type your answer here..."
-                                    )
-
-                                    st.divider()
-
-                                submit_test = st.form_submit_button(
-                                    "🚀 Submit Mock Test",
-                                    use_container_width=True
-                                )
-
-                                if submit_test:
-
-                                    if all(
-                                        answer.strip()
-                                        for answer in student_answers.values()
-                                    ):
-
-                                        mock_answers_file = DATA_DIR / "mock_answers.csv"
-
-                                        new_answers = []
-
-                                        mock_questions_file = DATA_DIR / "mock_questions.csv"
-
-                                        questions_df = pd.read_csv(
-                                            mock_questions_file,
-                                            dtype=str
-                                        ).fillna("")
-
-                                        test_questions = questions_df[
-                                            questions_df["test_id"] == selected_test_id
+                                        keywords = [
+                                            word.strip().lower()
+                                            for word in question_data[
+                                                "keywords"
+                                            ].replace(";", ",").split(",")
+                                            if word.strip()
                                         ]
 
-                                        new_results = []
-
-                                        total_obtained = 0
-                                        total_maximum = 0
-
-                                        for question_id, answer in student_answers.items():
-
-                                            new_answers.append({
-                                                "test_id": selected_test_id,
-                                                "question_id": question_id,
-                                                "student_id": st.session_state["logged_user"],
-                                                "student_answer": answer.strip(),
-                                                "submitted_at": time.strftime(
-                                                    "%Y-%m-%d %H:%M:%S"
-                                                )
-                                            })
-
-                                            question_data = test_questions[
-                                                test_questions["question_id"] == question_id
-                                            ]
-
-                                            if not question_data.empty:
-
-                                                question_data = question_data.iloc[0]
-
-                                                student_normalized = answer.lower().strip()
-                                                model_normalized = question_data["model_answer"].lower().strip()
-
-                                                similarity_score = SequenceMatcher(
-                                                    None,
-                                                    student_normalized,
-                                                    model_normalized
-                                                ).ratio()
-
-                                                keywords = [
-                                                    word.strip().lower()
-                                                    for word in question_data["keywords"].replace(";", ",").split(",")
-                                                    if word.strip()
-                                                ]
-
-                                                matched_keywords = sum(
-                                                    1 for word in keywords
-                                                    if word in student_normalized
-                                                )
-
-                                                if keywords:
-                                                    keyword_score = matched_keywords / len(keywords)
-                                                    final_score = (
-                                                        keyword_score * 0.70
-                                                        + similarity_score * 0.30
-                                                    )
-                                                else:
-                                                    keyword_score = 0
-                                                    final_score = similarity_score
-
-                                                # MARKS CALCULATION
-
-                                                max_marks = int(
-                                                    float(question_data["marks"])
-                                                )
-
-                                                if max_marks != 2:
-                                                    st.error(
-                                                        "Automatic evaluation supports 2-mark questions only."
-                                                    )
-                                                    st.stop()
-
-                                                if final_score >= 0.70:
-                                                    obtained_marks = 2
-
-                                                elif final_score >= 0.30:
-                                                    obtained_marks = 1
-
-                                                else:
-                                                    obtained_marks = 0
-
-                                                total_obtained += obtained_marks
-                                                total_maximum += max_marks
-                                                new_results.append({
-                                                    "test_id": selected_test_id,
-                                                    "question_id": question_id,
-                                                    "student_id": st.session_state["logged_user"],
-                                                    "obtained_marks": obtained_marks,
-                                                    "max_marks": max_marks,
-                                                    "keyword_score": round(keyword_score * 100, 2) if keywords else 0,
-                                                    "similarity_score": round(similarity_score * 100, 2),
-                                                    "submitted_at": time.strftime(
-                                                        "%Y-%m-%d %H:%M:%S"
-                                                    )
-                                                })
-                                         # SAVE EVALUATION RESULTS
-                                         
-                                        mock_results_file = DATA_DIR / "mock_results.csv"
-                                        results_df = pd.DataFrame(new_results)
-                                        if mock_results_file.exists():
-                                            old_results = pd.read_csv(
-                                                mock_results_file,
-                                                dtype=str
-                                            ).fillna("")
-                                            results_df = pd.concat(
-                                                [old_results, results_df],
-                                                ignore_index=True
-                                            )
-                                        results_df.to_csv(
-                                            mock_results_file,
-                                            index=False
-                                        )
-                                        answers_df = pd.DataFrame(new_answers)
-                                        if mock_answers_file.exists():
-                                            old_answers = pd.read_csv(
-                                                mock_answers_file,
-                                                dtype=str
-                                            ).fillna("")
-                                            answers_df = pd.concat(
-                                                [old_answers, answers_df],
-                                                ignore_index=True
-                                                )
-                                        answers_df.to_csv(
-                                            mock_answers_file,
-                                            index=False
-                                            )
-                                        st.success(
-                                            f"Evaluation Completed! Total Marks: {total_obtained} / {total_maximum}"
-                                            )
-                                        st.success(
-                                            "Mock Test submitted successfully!"
+                                        matched_keywords = sum(
+                                            1 for word in keywords
+                                            if word in student_normalized
                                         )
 
-                                    else:
-                                        st.warning(
-                                            "Please answer all questions before submitting."
+                                        if keywords:
+
+                                            keyword_score = (
+                                                matched_keywords / len(keywords)
+                                            )
+
+                                            final_score = (
+                                                keyword_score * 0.70
+                                                + similarity_score * 0.30
+                                            )
+
+                                        else:
+                                            keyword_score = 0
+                                            final_score = similarity_score
+
+                                        # MARKS CALCULATION
+
+                                        max_marks = int(
+                                            float(question_data["marks"])
                                         )
 
-                        else:
-                            st.info("No questions available in this test.")
+                                        if max_marks != 2:
+                                            st.error(
+                                                "Automatic evaluation supports 2-mark questions only."
+                                            )
+                                            st.stop()
 
+                                        if final_score >= 0.70:
+                                            obtained_marks = 2
 
-                    else:
-                        st.info("No questions available.")
+                                        elif final_score >= 0.30:
+                                            obtained_marks = 1
+
+                                        else:
+                                            obtained_marks = 0
+
+                                        total_obtained += obtained_marks
+                                        total_maximum += max_marks
+
+                                        new_results.append({
+                                            "test_id": selected_test_id,
+                                            "question_id": question_id,
+                                            "student_id": st.session_state["logged_user"],
+                                            "obtained_marks": obtained_marks,
+                                            "max_marks": max_marks,
+                                            "keyword_score": round(
+                                                keyword_score * 100, 2
+                                            ) if keywords else 0,
+                                            "similarity_score": round(
+                                                similarity_score * 100, 2
+                                            ),
+                                            "submitted_at": time.strftime(
+                                                "%Y-%m-%d %H:%M:%S"
+                                            )
+                                        })
+
+                                # SAVE EVALUATION RESULTS
+
+                                mock_results_ws = spreadsheet.worksheet(
+                                    "mock_results"
+                                )
+
+                                if new_results:
+
+                                    results_df = pd.DataFrame(new_results)
+
+                                    mock_results_ws.append_rows(
+                                        results_df.fillna("").astype(str).values.tolist(),
+                                        value_input_option="USER_ENTERED"
+                                    )
+
+                                # SAVE STUDENT ANSWERS
+
+                                mock_answers_ws = spreadsheet.worksheet(
+                                    "mock_answers"
+                                )
+
+                                if new_answers:
+
+                                    answers_df = pd.DataFrame(new_answers)
+
+                                    mock_answers_ws.append_rows(
+                                        answers_df.fillna("").astype(str).values.tolist(),
+                                        value_input_option="USER_ENTERED"
+                                    )
+
+                                st.success(
+                                    f"Evaluation Completed! Total Marks: {total_obtained} / {total_maximum}"
+                                )
+
+                                st.success(
+                                    "Mock Test submitted successfully!"
+                                )
+
+                            else:
+                                st.warning(
+                                    "Please answer all questions before submitting."
+                                )
 
                 else:
-                    st.info(
-                        "No approved Mock Tests available right now."
-                    )
+                    st.info("No questions available in this test.")
 
             else:
-                st.info("No Mock Tests available yet.")
-
+                st.info(
+                    "No approved Mock Tests available right now."
+                )
 
             st.stop()
 
@@ -5192,21 +5221,18 @@ This prediction uses Linear Regression based on previous semester averages. It i
                 # Load logged-in student's marks only
                 chat_marks_file = DATA_DIR / "marks.csv"
 
-                if chat_marks_file.exists():
-                    chat_marks_df = pd.read_csv(
-                        chat_marks_file,
-                        dtype=str
-                    ).fillna("")
+                spreadsheet = connect_google_sheet()
 
-                    student_chat_marks = chat_marks_df[
-                        chat_marks_df["register_number"]
-                        .astype(str).str.strip().str.upper()
-                        == st.session_state["logged_user"].strip().upper()
-                    ]
-                else:
-                    student_chat_marks = pd.DataFrame(
-                        columns=["subject", "marks", "max_marks", "semester"]
-                    )
+                chat_marks_df = pd.DataFrame(
+                    spreadsheet.worksheet("marks").get_all_records()
+                ).fillna("").astype(str)
+
+                student_chat_marks = chat_marks_df[
+                    chat_marks_df["register_number"]
+                    .astype(str).str.strip().str.upper()
+                    == st.session_state["logged_user"].strip().upper()
+                ]
+
                 with st.chat_message("assistant"):
                     with st.spinner("🤖 Assistant is typing..."):
                         bot_response = get_student_chatbot_response(
@@ -5236,25 +5262,44 @@ This prediction uses Linear Regression based on previous semester averages. It i
         total_subjects = 0
         average_marks = 0
         performance = "Pending"
-        if MARKS_FILE.exists():
-            marks_df = pd.read_csv(MARKS_FILE, dtype=str).fillna("")
-            student_marks = marks_df[
-                marks_df["register_number"].str.strip().str.upper()
-                == st.session_state["logged_user"].strip().upper()
-            ]
-            if not student_marks.empty:
-                numeric_marks = pd.to_numeric(
-                    student_marks["marks"], errors="coerce"
-                ).dropna()
-                total_subjects = student_marks["subject"].nunique()
-                if not numeric_marks.empty:
-                    average_marks = numeric_marks.mean()
-                    if average_marks >= 75:
-                        performance = "Excellent"
-                    elif average_marks >= 50:
-                        performance = "Good"
-                    else:
-                        performance = "Needs Improvement"
+                # ==========================================
+        # STUDENT PERFORMANCE SUMMARY
+        # ==========================================
+
+        spreadsheet = connect_google_sheet()
+
+        marks_df = pd.DataFrame(
+            spreadsheet.worksheet("marks").get_all_records()
+        ).fillna("").astype(str)
+
+        student_marks = marks_df[
+            marks_df["register_number"].str.strip().str.upper()
+            == st.session_state["logged_user"].strip().upper()
+        ]
+
+        total_subjects = 0
+        average_marks = 0
+        performance = "Pending"
+
+        if not student_marks.empty:
+
+            numeric_marks = pd.to_numeric(
+                student_marks["marks"], errors="coerce"
+            ).dropna()
+
+            total_subjects = student_marks["subject"].nunique()
+
+            if not numeric_marks.empty:
+
+                average_marks = numeric_marks.mean()
+
+                if average_marks >= 75:
+                    performance = "Excellent"
+                elif average_marks >= 50:
+                    performance = "Good"
+                else:
+                    performance = "Needs Improvement"
+
         st.markdown("""
         <style>
         .metric-card {
@@ -5311,25 +5356,27 @@ This prediction uses Linear Regression based on previous semester averages. It i
             """, unsafe_allow_html=True)
 
         st.divider()
-        
+
+        # ==========================================
+        # STUDENT SEMESTER
+        # ==========================================
+
         student_semester = "Not Available"
 
-        MARKS_FILE = DATA_DIR / "marks.csv"
+        if not student_marks.empty:
+            student_semester = str(
+                student_marks["semester"].iloc[0]
+            ).zfill(2)
 
-        if MARKS_FILE.exists():
-            marks_df = pd.read_csv(MARKS_FILE, dtype=str).fillna("")
-
-            student_marks = marks_df[
-                marks_df["register_number"].str.strip().str.upper()
-                == st.session_state["logged_user"].strip().upper()
-            ]
-
-            if not student_marks.empty:
-                student_semester = str(student_marks["semester"].iloc[0]).zfill(2)
+        # ==========================================
+        # STUDENT PROFILE
+        # ==========================================
 
         st.subheader("👤 Student Profile")
 
-        users = pd.read_csv(USERS_FILE, dtype=str).fillna("")
+        users = pd.DataFrame(
+            spreadsheet.worksheet("users").get_all_records()
+        ).fillna("").astype(str)
 
         current_user = users[
             users["user_id"].str.strip().str.upper()
@@ -5337,6 +5384,7 @@ This prediction uses Linear Regression based on previous semester averages. It i
         ]
 
         if not current_user.empty:
+
             student_name = current_user.iloc[0]["name"]
             student_id = current_user.iloc[0]["user_id"]
             student_email = current_user.iloc[0]["email"]
@@ -5381,7 +5429,8 @@ This prediction uses Linear Regression based on previous semester averages. It i
             <div class="profile-label">🎓 CURRENT SEMESTER</div>
             <div class="profile-value">{student_semester}</div>
             </div>
-                        """, unsafe_allow_html=True)
+            """, unsafe_allow_html=True)
+
         else:
             st.warning("Student details not found.")
 
@@ -5395,221 +5444,229 @@ This prediction uses Linear Regression based on previous semester averages. It i
 
         st.divider()
 
+        # ==========================================
+        # SUBJECT-WISE MARKS
+        # ==========================================
+
         st.subheader("📚 Subject-wise Marks")
-        MARKS_FILE = DATA_DIR / "marks.csv"
-        if MARKS_FILE.exists():
-            marks_df = pd.read_csv(MARKS_FILE)
-            student_marks = marks_df[
-                marks_df["register_number"].str.strip().str.upper()
-                == st.session_state["logged_user"].strip().upper()
-            ]
-            if not student_marks.empty:
-                
-                styled_marks = (
-                    student_marks.style
-                    .set_properties(**{
-                        "background-color": "#101B55",
-                        "color": "#EAF2FF",
-                        "border-color": "#3730A3",
-                        "font-weight": "600",
-                        "padding": "12px"
-                    })
-                    .set_table_styles([
-                        {
-                            "selector": "th",
-                            "props": [
-                                ("background-color", "#312E81"),
-                                ("color", "white"),
-                                ("font-weight", "bold"),
-                                ("padding", "12px")
-                            ]
-                        }
-                    ])
-                )
 
-                st.dataframe(
-                    styled_marks,
-                    use_container_width=True,
-                    hide_index=True
-                )
+        if not student_marks.empty:
 
-                USERS_FILE = DATA_DIR / "users.csv"
-
-                users = pd.read_csv(USERS_FILE, dtype=str).fillna("")
-
-                current_user = users[
-                    users["user_id"].str.strip().str.upper()
-                    == st.session_state["logged_user"].strip().upper()
-                ]
-
-                student_name = (
-                    current_user.iloc[0]["name"]
-                    if not current_user.empty
-                    else st.session_state["logged_user"]
-                )
-                student_report = student_marks.copy()
-
-                student_report["percentage"] = (
-                    student_report["marks"] /
-                    student_report["max_marks"] * 100
-                )
-
-                average_percentage = student_report["percentage"].mean()
-
-                if average_percentage >= 75:
-                    performance = "Excellent"
-                elif average_percentage >= 60:
-                    performance = "Good"
-                else:
-                    performance = "Needs Improvement"
-
-                student_report = pd.DataFrame([{
-                    "Register Number": st.session_state["logged_user"],
-                    "Student Name": student_name,
-                    "Average Percentage": average_percentage,
-                    "Performance": performance
-                }])
-
-                st.markdown("""
-                <style>
-                div[data-testid="stDownloadButton"] button {
-                    background: linear-gradient(
-                        90deg, #2563EB, #6D28D9
-                    );
-                    color: white;
-                    border: 1px solid #818CF8;
-                    border-radius: 12px;
-                    padding: 12px 20px;
-                    font-weight: 700;
-                    transition: 0.3s ease;
-                }
-
-                div[data-testid="stDownloadButton"] button:hover {
-                    background: linear-gradient(
-                        90deg, #1D4ED8, #581C87
-                    );
-                    color: white;
-                    border: 1px solid #A5B4FC;
-                }
-                </style>
-                """, unsafe_allow_html=True)
-
-                student_pdf = generate_performance_pdf(student_report)
-
-                st.download_button(
-                    label="📥 Download My Performance Report (PDF)",
-                    data=student_pdf,
-                    file_name="My_Performance_Report.pdf",
-                    mime="application/pdf",
-                    use_container_width=True
-                )
-                student_excel = generate_performance_excel(student_report)
-
-                st.download_button(
-                    label="📊 Download My Performance Report (Excel)",
-                    data=student_excel,
-                    file_name="My_Performance_Report.xlsx",
-                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    use_container_width=True
-                )
-                st.divider()
-                st.subheader("📊 Subject-wise Performance Chart")
-                chart_data = student_marks.copy()
-                chart_data["marks"] = pd.to_numeric(
-                    chart_data["marks"], errors="coerce"
-                )
-                chart_data = chart_data.dropna(subset=["marks"])
-                if not chart_data.empty:
-                    subject_colors = {
-                        "Tamil": "#38BDF8",
-                        "English": "#818CF8",
-                        "Python": "#A78BFA",
-                        "Computer Networks": "#22D3EE",
-                        "Java": "#C084FC",
-                        "Data Structure Analysis": "#6366F1"
-                    }
-                    chart_layers = []
-
-                    for subject, bar_color in subject_colors.items():
-
-                        subject_data = chart_data[
-                            chart_data["subject"] == subject
+            styled_marks = (
+                student_marks.style
+                .set_properties(**{
+                    "background-color": "#101B55",
+                    "color": "#EAF2FF",
+                    "border-color": "#3730A3",
+                    "font-weight": "600",
+                    "padding": "12px"
+                })
+                .set_table_styles([
+                    {
+                        "selector": "th",
+                        "props": [
+                            ("background-color", "#312E81"),
+                            ("color", "white"),
+                            ("font-weight", "bold"),
+                            ("padding", "12px")
                         ]
+                    }
+                ])
+            )
 
-                        if not subject_data.empty:
+            st.dataframe(
+                styled_marks,
+                use_container_width=True,
+                hide_index=True
+            )
 
-                            layer = alt.Chart(subject_data).mark_bar(
-                                color=bar_color,
-                                cornerRadiusTopLeft=8,
-                                cornerRadiusTopRight=8
-                            ).encode(
-                                x=alt.X(
-                                    "subject:N",
-                                    sort=[
-                                        "Tamil",
-                                        "English",
-                                        "Python",
-                                        "Computer Networks",
-                                        "Java",
-                                        "Data Structure Analysis"
-                                    ],
-                                    axis=alt.Axis(
-                                        title="Subjects",
-                                        labelColor="#D7E5FF",
-                                        titleColor="#FFFFFF"
-                                    )
-                                ),
-                                y=alt.Y(
-                                    "marks:Q",
-                                    scale=alt.Scale(domain=[0, 100]),
-                                    axis=alt.Axis(
-                                        title="Marks",
-                                        labelColor="#D7E5FF",
-                                        titleColor="#FFFFFF"
-                                    )
-                                ),
-                                tooltip=["subject", "marks"]
-                            )
+            student_name = (
+                current_user.iloc[0]["name"]
+                if not current_user.empty
+                else st.session_state["logged_user"]
+            )
 
-                            chart_layers.append(layer)
+            student_report = student_marks.copy()
 
-                    if chart_layers:
+            student_report["marks"] = pd.to_numeric(
+                student_report["marks"], errors="coerce"
+            )
 
-                        
-                        subject_chart = alt.layer(*chart_layers).properties(
-                            height=380,
-                            background="transparent",
-                        ).configure_view(
-                            strokeOpacity=0
-                        ).configure_axis(
-                            gridColor="#334155",
-                            gridOpacity=0.6,
-                            domainColor="#64748B",
-                            tickColor="#64748B",
-                            labelFontSize=12,
-                            titleFontSize=14,
-                            titleFontWeight="bold"
+            student_report["max_marks"] = pd.to_numeric(
+                student_report["max_marks"], errors="coerce"
+            )
+
+            student_report["percentage"] = (
+                student_report["marks"]
+                / student_report["max_marks"] * 100
+            )
+
+            average_percentage = student_report["percentage"].mean()
+
+            if average_percentage >= 75:
+                performance = "Excellent"
+            elif average_percentage >= 60:
+                performance = "Good"
+            else:
+                performance = "Needs Improvement"
+
+            student_report = pd.DataFrame([{
+                "Register Number": st.session_state["logged_user"],
+                "Student Name": student_name,
+                "Average Percentage": average_percentage,
+                "Performance": performance
+            }])
+
+            st.markdown("""
+            <style>
+            div[data-testid="stDownloadButton"] button {
+                background: linear-gradient(
+                    90deg, #2563EB, #6D28D9
+                );
+                color: white;
+                border: 1px solid #818CF8;
+                border-radius: 12px;
+                padding: 12px 20px;
+                font-weight: 700;
+                transition: 0.3s ease;
+            }
+
+            div[data-testid="stDownloadButton"] button:hover {
+                background: linear-gradient(
+                    90deg, #1D4ED8, #581C87
+                );
+                color: white;
+                border: 1px solid #A5B4FC;
+            }
+            </style>
+            """, unsafe_allow_html=True)
+
+            student_pdf = generate_performance_pdf(student_report)
+
+            st.download_button(
+                label="📥 Download My Performance Report (PDF)",
+                data=student_pdf,
+                file_name="My_Performance_Report.pdf",
+                mime="application/pdf",
+                use_container_width=True
+            )
+
+            student_excel = generate_performance_excel(student_report)
+
+            st.download_button(
+                label="📊 Download My Performance Report (Excel)",
+                data=student_excel,
+                file_name="My_Performance_Report.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True
+            )
+
+            st.divider()
+
+            # ==========================================
+            # SUBJECT-WISE PERFORMANCE CHART
+            # ==========================================
+
+            st.subheader("📊 Subject-wise Performance Chart")
+
+            chart_data = student_marks.copy()
+
+            chart_data["marks"] = pd.to_numeric(
+                chart_data["marks"], errors="coerce"
+            )
+
+            chart_data = chart_data.dropna(subset=["marks"])
+
+            if not chart_data.empty:
+
+                subject_colors = {
+                    "Tamil": "#38BDF8",
+                    "English": "#818CF8",
+                    "Python": "#A78BFA",
+                    "Computer Networks": "#22D3EE",
+                    "Java": "#C084FC",
+                    "Data Structure Analysis": "#6366F1"
+                }
+
+                chart_layers = []
+
+                for subject, bar_color in subject_colors.items():
+
+                    subject_data = chart_data[
+                        chart_data["subject"] == subject
+                    ]
+
+                    if not subject_data.empty:
+
+                        layer = alt.Chart(subject_data).mark_bar(
+                            color=bar_color,
+                            cornerRadiusTopLeft=8,
+                            cornerRadiusTopRight=8
+                        ).encode(
+                            x=alt.X(
+                                "subject:N",
+                                sort=[
+                                    "Tamil",
+                                    "English",
+                                    "Python",
+                                    "Computer Networks",
+                                    "Java",
+                                    "Data Structure Analysis"
+                                ],
+                                axis=alt.Axis(
+                                    title="Subjects",
+                                    labelColor="#D7E5FF",
+                                    titleColor="#FFFFFF"
+                                )
+                            ),
+                            y=alt.Y(
+                                "marks:Q",
+                                scale=alt.Scale(domain=[0, 100]),
+                                axis=alt.Axis(
+                                    title="Marks",
+                                    labelColor="#D7E5FF",
+                                    titleColor="#FFFFFF"
+                                )
+                            ),
+                            tooltip=["subject", "marks"]
                         )
 
+                        chart_layers.append(layer)
 
-                        st.altair_chart(
-                            subject_chart,
-                            use_container_width=True
-                        )
-                else:
-                    st.info("Chart data is not available.")
-                st.divider()
+                if chart_layers:
+
+                    subject_chart = alt.layer(*chart_layers).properties(
+                        height=380,
+                        background="transparent",
+                    ).configure_view(
+                        strokeOpacity=0
+                    ).configure_axis(
+                        gridColor="#334155",
+                        gridOpacity=0.6,
+                        domainColor="#64748B",
+                        tickColor="#64748B",
+                        labelFontSize=12,
+                        titleFontSize=14,
+                        titleFontWeight="bold"
+                    )
+
+                    st.altair_chart(
+                        subject_chart,
+                        use_container_width=True
+                    )
 
             else:
-                st.info("No marks available for this student.")
+                st.info("Chart data is not available.")
+
+            st.divider()
+
         else:
-            st.warning("Marks file not found.")
+            st.info("No marks available for this student.")
+
         render_student_floating_chatbot()
 
-    st.stop()
 
-
-if not st.session_state.get("forgot_password", False):
+if not st.session_state.get("logged_in", False) and not st.session_state.get("forgot_password", False):
 
     # Header
         st.markdown("""
@@ -5690,41 +5747,53 @@ if not st.session_state.get("forgot_password", False):
                     use_container_width=True
                                 )
                 if login_clicked:
+
                     if not user_id.strip() or not password:
                         st.error("Please enter User ID and Password.")
-                    elif not USERS_FILE.exists():
-                        st.error("User data file not found.")
+
                     else:
-                        users = pd.read_csv(
-                        USERS_FILE,
-                        dtype=str
-                        ).fillna("")
+                        spreadsheet = connect_google_sheet()
+
+                        users = pd.DataFrame(
+                            spreadsheet.worksheet("users").get_all_records()
+                        ).fillna("").astype(str)
+
                         entered_user_id = user_id.strip().upper()
+
                         users["user_id"] = (
-                        users["user_id"].str.strip().str.upper()
+                            users["user_id"].str.strip().str.upper()
                         )
+
                         matched_user = users[
-                        users["user_id"] == entered_user_id
+                            users["user_id"] == entered_user_id
                         ]
+
                         if matched_user.empty:
                             st.error("Invalid User ID or Password.")
+
                         else:
                             stored_hash = matched_user.iloc[0]["password_hash"]
                             actual_role = matched_user.iloc[0]["role"].strip().lower()
                             selected_role = role.split()[-1].lower()
+
                             if not verify_password(password, stored_hash):
                                 st.error("Invalid User ID or Password.")
+
                             elif actual_role != selected_role:
                                 st.error("Selected role does not match your account.")
+
                             else:
                                 st.session_state["logged_in"] = True
                                 st.session_state["logged_user"] = entered_user_id
                                 st.session_state["logged_role"] = actual_role
+
                                 st.success("Login successful!")
                                 st.rerun()
+
                 if st.button("Forgot Password?", use_container_width=True):
                     st.session_state["forgot_password"] = True
                     st.rerun()
+
 
 if st.session_state.get("forgot_password", False):
 
@@ -5764,6 +5833,7 @@ if st.session_state.get("forgot_password", False):
     if st.session_state.get("otp_sent", False):
 
         st.success("OTP sent! Enter your OTP.")
+
         otp = st.text_input("Enter OTP", key="reset_otp_input")
 
         if st.button("Verify OTP"):
@@ -5775,6 +5845,7 @@ if st.session_state.get("forgot_password", False):
             ):
                 st.session_state["otp_verified"] = True
                 st.success("OTP verified successfully!")
+
             else:
                 st.error("Invalid OTP, expired OTP, or maximum attempts reached.")
 
@@ -5807,6 +5878,7 @@ if st.session_state.get("forgot_password", False):
 
                 if updated:
                     st.success("Password updated successfully!")
+
                     st.session_state["forgot_password"] = False
                     st.session_state["otp_sent"] = False
                     st.session_state["otp_verified"] = False
@@ -5835,6 +5907,7 @@ if st.session_state.get("forgot_password", False):
             st.session_state.pop(key, None)
 
         st.rerun()
+
 
 # Footer
 st.markdown("""
